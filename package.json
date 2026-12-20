@@ -12,7 +12,7 @@
   "engines": { "node": ">=22.13" },
   "dependencies": {
     "esbuild": "^0.28.2",
-    "reader": "file:../reader/.claude/worktrees/live-host",
+    "reader": "github:jzheaux/reader#893b43c",
     "wrangler": "^4.166.0"
   },
   "devDependencies": {

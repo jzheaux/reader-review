@@ -69,5 +69,5 @@ $ npm test
 $ npm run lint
 ```
 
-`package.json` links reader's `feature/live-host` worktree, which has `reader/review`; it'll pin a tagged reader once that's released.
+`package.json` pins reader at the commit that brought `reader/review` (jzheaux/reader#351); it'll pin a tagged reader once one is released.
 `src/` is the command (`prepare.js`, `build.js`, `store.js`); `worker/` is the Worker: `worker.js` routes, `page.js` is each document's Durable Object, `views.js` the two pages of its own, `zip.js` the downloads.
