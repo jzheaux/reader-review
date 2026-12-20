@@ -1,0 +1,23 @@
+{
+  "name": "reader-review",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Puts reader's live review pages on the web, for a few invited people: a private link for each, and what they write to download and import.",
+  "type": "module",
+  "bin": { "reader-review": "./bin/reader-review.js" },
+  "scripts": {
+    "test": "node --test",
+    "lint": "eslint ."
+  },
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "reader": "file:../reader/.claude/worktrees/live-host",
+    "wrangler": "^4.166.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0"
+  }
+}
