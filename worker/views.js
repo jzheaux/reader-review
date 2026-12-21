@@ -6,6 +6,10 @@
  * They're drawn on reader's own paper, in its type, so a list reads as the
  * pages it opens do: each person in the colour their chip is drawn in on a
  * page, their name in that chip, and what's new for them marked with a dot.
+ *
+ * On their list, a reviewer presses I'm done on each document they've
+ * finished, a form with no script, and the writer's page says who's done
+ * with what, so the writer knows there's something to download.
  */
 
 import crypto from 'node:crypto';
@@ -63,6 +67,13 @@ ul { list-style: none; margin: 2.5rem 0 0; padding: 0; display: grid; gap: .75re
 .news { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600; }
 .dot { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--new); box-shadow: 0 0 0 1.5px var(--new-ring); }
 .done { font-weight: 600; color: var(--ink); }
+/* I'm done, under a document, and what pressing it said. */
+.mark { margin: .6rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.mark .act { min-height: 2.5rem; }
+.mark .act.undo { background: none; box-shadow: inset 0 0 0 1px var(--track); font-weight: 500; }
+.mark .act.undo:hover { background: var(--wash); }
+.said { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
+.said svg { width: 1.1rem; height: 1.1rem; color: var(--by); }
 .warn { color: var(--warn); }
 /* Buttons: a press 44 pixels high, an icon and a word. */
 .act { position: relative; display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.1rem 0 .95rem; border: 0; border-radius: 999px; background: var(--wash); color: var(--ink); font: 600 .95rem/1 var(--sans); text-decoration: none; cursor: pointer; white-space: nowrap; }
@@ -118,9 +129,9 @@ for (const b of document.querySelectorAll('button[data-copy]')) {
 `;
 
 const of = (s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`;
-const POLICY = `default-src 'none'; style-src ${of(CSS)}; script-src ${of(JS)}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+const policy = ({ forms = false } = {}) => `default-src 'none'; style-src ${of(CSS)}; script-src ${of(JS)}; base-uri 'none'; form-action ${forms ? "'self'" : "'none'"}; frame-ancestors 'none'`;
 
-const page = (title, body, script = '') => [`<!doctype html>
+const page = (title, body, script = '', { forms = false } = {}) => [`<!doctype html>
 <html lang="en" data-reader-review>
 <head>
 <meta charset="utf-8">
@@ -136,7 +147,7 @@ ${body}
 ${script && `<script>${script}</script>`}
 </body>
 </html>
-`, { 'Content-Security-Policy': POLICY }];
+`, { 'Content-Security-Policy': policy({ forms }) }];
 
 const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -145,6 +156,7 @@ const ICON = {
   read: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   download: svg('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
+  done: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
 };
 
 /** The class a colour reader dealt is drawn in, `var(--gm-key-3)` -> `k3`; an author's own is the slate's here. */
@@ -180,7 +192,7 @@ function when({ state, openUntil, liveUntil }) {
 const bar = ({ done, of: all }, what) => (all ? `<progress max="${all}" value="${done}" aria-label="${esc(what)}"></progress>` : '');
 
 const ORDER = ['open', 'read-only', 'closed'];
-const sorted = (docs) => [...docs].sort((a, b) => ORDER.indexOf(a.state ?? 'closed') - ORDER.indexOf(b.state ?? 'closed') || String(a.openUntil ?? a.liveUntil).localeCompare(String(b.openUntil ?? b.liveUntil)) || a.page.title.localeCompare(b.page.title));
+const sorted = (docs) => [...docs].sort((a, b) => ORDER.indexOf(a.state ?? 'closed') - ORDER.indexOf(b.state ?? 'closed') || String(a.openUntil ?? a.liveUntil).localeCompare(String(b.openUntil ?? b.liveUntil)) || a.page.title.localeCompare(b.page.title, undefined, { numeric: true }));
 
 const aliasIn = (page, key) => page.reviewers[page.people.indexOf(key)]?.alias;
 const names = (list) => list.join(', ').replace(/, (?=[^,]*$)/, ' and ');
@@ -200,7 +212,8 @@ export async function landing(person, docs, here) {
   const writer = names([...new Set(docs.map((d) => d.page.writer).filter(Boolean))]) || 'The writer';
   const live = docs.filter(isOpen);
   const first = live[0] ?? docs[0];
-  const finished = live.length && live.every((d) => d.progress.of && d.progress.done === d.progress.of);
+  const marked = (d) => d.done?.[aliasIn(d.page, person.key)] ?? null;
+  const finished = live.length && live.every((d) => marked(d) || (d.progress.of && d.progress.done === d.progress.of));
   const items = sorted(docs).map((d) => {
     const alias = aliasIn(d.page, person.key);
     const open = isOpen(d);
@@ -209,22 +222,29 @@ export async function landing(person, docs, here) {
     const unread = open ? d.unread : 0;
     const verb = d.state === 'open' ? 'Review' : 'Read';
     const news = unread ? `<p class="news"><span class="dot" aria-hidden="true"></span>${esc(from)} left you ${plural(unread, 'note')} to read</p>` : '';
+    // I'm done, while it's open; pressed, it says so, and can be taken back.
+    const at = marked(d);
+    const action = esc(`${here}/${d.page.name}/done`);
+    const mark = d.state !== 'open' ? (at ? `<p class="mark said">${ICON.done}You said you’re done</p>` : '')
+      : at ? `<form class="mark" method="post" action="${action}"><span class="said">${ICON.done}You said you’re done, ${esc(timeOf(at))}</span><input type="hidden" name="done" value="0"><button type="submit" class="act undo" aria-label="Not done with ${esc(d.page.title)} yet">Not done yet</button></form>`
+        : `<form class="mark" method="post" action="${action}"><input type="hidden" name="done" value="1"><button type="submit" class="act" aria-label="I’m done with ${esc(d.page.title)}">${ICON.done}<span>I’m done</span></button></form>`;
     const go = open ? `<a class="act main go" href="${esc(`${here}/${d.page.name}`)}" aria-label="${verb} ${esc(d.page.title)}${unread ? `, ${plural(unread, 'new note')}` : ''}">${d.state === 'open' ? ICON.review : ICON.read}<span>${verb}</span>${unread ? '<span class="dot" aria-hidden="true"></span>' : ''}</a>` : '';
-    return `<li class="doc ${tone(d.page.colours?.[alias])}${open ? '' : ' closed'}">
+    return `<li class="doc ${tone(d.page.colours?.[alias])}${open ? '' : ' closed'}" id="${esc(d.page.name)}">
 <h2>${esc(d.page.title)}</h2>
 ${go}
 ${d.page.opening ? `<p class="opening">${esc(d.page.opening)}</p>` : ''}
 ${news}
 <div class="meta">${open ? `${bar(d.progress, `${d.page.title}: how far along`)}<span>${along(d, alias)}</span>` : ''}<span>${esc(when(d))}</span>${others.length ? `<span>Shared with ${esc(names(others))}</span>` : ''}</div>
+${mark}
 </li>`;
   });
-  const signed = first ? `<p class="signed soft small">What you write is signed <span class="chip ${tone(first.page.colours?.[aliasIn(first.page, person.key)])}">${esc(person.name)}</span> and reaches ${esc(writer)} as you go.</p>` : '';
+  const signed = first ? `<p class="signed soft small">What you write is signed <span class="chip ${tone(first.page.colours?.[aliasIn(first.page, person.key)])}">${esc(person.name)}</span> and reaches ${esc(writer)} as you go. When you’ve finished one, press <b>I’m done</b> under it, so ${esc(writer)} knows.</p>` : '';
   const lede = !live.length ? 'These are closed now. Thank you for your thoughts.' : finished ? `You’re all done. Thank you, ${person.name}.` : `${writer} would like your thoughts on ${live.length === 1 ? 'this' : 'these'}.`;
   return page(`For ${person.name}`, `<h1>Hi, ${esc(person.name)}</h1>
 <p class="lede">${esc(lede)}</p>
 ${live.length ? signed : ''}
 <ul>${items.join('\n')}</ul>
-<p class="foot soft small">This link is yours alone, so please don’t pass it on.</p>`);
+<p class="foot soft small">This link is yours alone, so please don’t pass it on.</p>`, '', { forms: true });
 }
 
 /** The writer's page, at `here`: `people` as `[{ name, key, slug, url, docs }]`. */
@@ -232,8 +252,9 @@ export async function admin(people, here) {
   const sections = people.map((p) => {
     const docs = sorted(p.docs);
     const colour = tone(docs[0]?.page.colours?.[aliasIn(docs[0].page, p.key)]);
+    const finished = docs.filter((d) => d.done).length;
     return `<section class="person ${colour}" aria-label="${esc(p.name)}">
-<div class="who"><h2><span class="chip big">${esc(p.name)}</span></h2><div class="acts">
+<div class="who"><h2><span class="chip big">${esc(p.name)}</span>${docs.length ? ` <span class="soft small">Done with ${finished} of ${docs.length}</span>` : ''}</h2><div class="acts">
 <button type="button" class="act" data-copy="${esc(p.url)}" data-who="${esc(p.name)}" aria-label="Copy ${esc(p.name)}’s link">${ICON.link}<span>Copy link</span></button>
 <a class="act" href="${esc(`${here}/${p.slug}.zip`)}" aria-label="Download ${esc(p.name)}’s reviews">${ICON.download}<span>Download</span></a></div></div>
 <ul>${docs.map((d) => {
@@ -244,7 +265,7 @@ export async function admin(people, here) {
     return `<li class="doc ${tone(d.page.colours?.[alias])}">
 <h2>${esc(d.page.title)}</h2>
 ${d.fresh ? '<p class="news"><span class="dot" aria-hidden="true"></span>New since you last looked</p>' : ''}
-<div class="meta">${bar(d.progress, `${p.name}, ${d.page.title}: how far along`)}${progress}<span>${sent}</span><span>${esc(when(d))}</span>${shared}</div>
+<div class="meta">${d.done ? `<span class="said">${ICON.done}Done, ${esc(timeOf(d.done))}</span>` : ''}${bar(d.progress, `${p.name}, ${d.page.title}: how far along`)}${progress}<span>${sent}</span><span>${esc(when(d))}</span>${shared}</div>
 ${d.behind ? `<p class="warn small">Your last changes aren’t up: you both changed what’s at line${d.behind.length === 1 ? '' : 's'} ${d.behind.join(', ')} of yours. Download and import this, then prepare and deploy it again.</p>` : ''}
 </li>`;
   }).join('\n')}</ul>

@@ -223,6 +223,46 @@ test('a document for several is on each one\'s page, the same one, signed by who
   assert.match(w.read('notes.md'), /Hello\.\n~a \[ \] Which hello\?\n~~b The first\./);
 });
 
+test('a reviewer says on their list when they\'re done with a document, or not after all, and the writer\'s page says so', async (t) => {
+  const w = writers({ 'notes.md': doc(['Ana', 'Ben'], { title: 'Notes', open: '2999-06-01 18:00' }), 'story.ana.md': doc(['Ana']) });
+  await w.ready();
+  const site = cloud();
+  await site.deploy(w.store);
+  const [ana, ben, admin] = [linkOf(w.store, 'ana'), linkOf(w.store, 'ben'), adminOf(w.store)];
+  const form = (url, body, headers = {}) => site.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...headers }, body, redirect: 'manual' });
+  const list = await site.get(ana);
+  assert.match(list.headers.get('content-security-policy'), /form-action 'self'/);
+  assert.match(await list.text(), /<form class="mark" method="post" action="[^"]*\/notes\/done"><input type="hidden" name="done" value="1">/);
+  assert.match(await site.text(admin), /Ana<\/span> <span class="soft small">Done with 0 of 2/);
+  await site.text(admin);
+
+  const res = await form(`${ana}/notes/done`, 'done=1');
+  assert.deepEqual([res.status, res.headers.get('location')], [303, `${new URL(ana).pathname}#notes`]);
+  assert.match(await site.text(ana), /id="notes"[^]*You said you’re done, [^<]*<\/span><input type="hidden" name="done" value="0">/);
+  assert.doesNotMatch(await site.text(ben), /You said you’re done/, 'a shared one is each one\'s own to finish');
+  const mine = await site.text(admin);
+  assert.match(mine, /Ana<\/span> <span class="soft small">Done with 1 of 2[^]*New since you last looked[^]*Done, [^]*Ben<\/span> <span class="soft small">Done with 0 of 1/);
+  assert.doesNotMatch(mine.slice(mine.indexOf('Ben</span>')), /Done, /);
+  await form(`${ana}/story/done`, 'done=1');
+  assert.match(await site.text(ana), /You’re all done\. Thank you, Ana\./);
+  await form(`${ana}/story/done`, 'done=0');
+  assert.doesNotMatch(await site.text(ana), /all done/);
+  assert.match(await site.text(admin), /Done with 1 of 2/);
+
+  assert.equal((await form(`${ana}/notes/done`, 'done=1', { Origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await form(`${ana}/notes/done`, 'done=yes')).status, 400);
+  assert.equal((await site.fetch(`${ana}/notes/done`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'done=1' })).status, 415);
+  assert.equal((await site.get(`${ana}/notes/done`)).status, 405);
+  assert.equal((await form(`${ana}/none/done`, 'done=1')).status, 404);
+  assert.equal((await form(`${ana}/notes/done/more`, 'done=1')).status, 404);
+
+  // Once it's shut, there's nothing more to say, and it still says what was.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2999-06-02T00:00:30Z') });
+  assert.equal((await form(`${ben}/notes/done`, 'done=1')).status, 403);
+  assert.match(await site.text(ana), /<p class="mark said">[^]*You said you’re done<\/p>/);
+  assert.doesNotMatch(await site.text(ana), /\/notes\/done/);
+});
+
 test('open-until shuts it, live-until takes it down, by the writer\'s clock; the writer can still download it', async (t) => {
   const w = writers({ 'story.ana.md': doc(['Ana'], { open: '2999-06-01 18:00', live: '2999-06-02 18:00' }) });
   await w.ready();

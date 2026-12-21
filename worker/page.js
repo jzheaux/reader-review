@@ -7,6 +7,10 @@
  * A document deployed again with other text is merged with what its
  * reviewers wrote, line by line. Where both changed the same lines, it stays
  * as it was, and the writer's page says so.
+ *
+ * A reviewer says when they're done with it (`mark`), for the writer to know
+ * there's something to download. It's kept here, by alias, and not in the
+ * document: it isn't part of what's imported.
  */
 
 import crypto from 'node:crypto';
@@ -141,8 +145,24 @@ export class ReviewPage extends DurableObject {
     // What's been sent since the writer last looked.
     const looked = this.kv.get('looked') ?? 0;
     const sent = this.kv.get('sent') ?? {};
-    const news = Object.fromEntries(Object.entries(sent).map(([alias, s]) => [alias, s.at > looked]));
-    return { ...stateOf(text, { now: now() }), progress: progressOf(text), sent, news, unread, behind: this.kv.get('behind')?.lines ?? null };
+    // Who's said they're done with it, and when, by alias.
+    const done = this.kv.get('done') ?? {};
+    // New when sent or marked done since the writer last looked (at the same moment counts).
+    const since = (at) => at != null && at >= looked;
+    const news = Object.fromEntries(page.reviewers.map(({ alias }) => [alias, since(sent[alias]?.at) || since(done[alias])]));
+    return { ...stateOf(text, { now: now() }), progress: progressOf(text), sent, done, news, unread, behind: this.kv.get('behind')?.lines ?? null };
+  }
+
+  /** The reviewer `as` is done with it, or isn't after all: `{ status, value }`. Only while it's open. */
+  async mark(id, { as, done, address }) {
+    this.ready(id);
+    if (this.tooMany(address)) return { status: 429, value: { error: 'too many sent: try again later' } };
+    if (stateOf(this.kv.get('text'), { now: now() }).state !== 'open') return { status: 403, value: { error: 'This page is closed: it takes nothing more' } };
+    const marks = { ...this.kv.get('done') };
+    if (done) marks[as] = Date.now();
+    else delete marks[as];
+    this.kv.put('done', marks);
+    return { status: 200, value: { done } };
   }
 
   /** The writer's looked at what's been sent. */
