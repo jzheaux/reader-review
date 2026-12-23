@@ -7,7 +7,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createContent, createReviews, stateOf, writer as writing } from 'reader/review';
+import { createContent, createReviews, stateOf, timeIn, writer as writing } from 'reader/review';
 import { exportHtml } from 'reader/export';
 import { blankComments, readAsides } from 'reader/asides';
 import { render } from 'reader/render';
@@ -108,23 +108,13 @@ export async function prepare(store, given, { reader = null } = {}) {
     let name = base;
     for (let i = 2; others.some((d) => d.name === name && shares(d)); i++) name = `${base}-${i}`;
     const { title } = render(page.text, { file: rel });
-    store.putPage(page.id, { ...page, name, title, opening: openingOf(page.text), colours: coloursOf(page.text, page.reviewers), counts: /^#{1,6} \[[ xX]\] /m.test(page.text) ? 'section' : 'item' });
+    store.putPage(page.id, { ...page, name, title, time: timeIn(page.text), colours: coloursOf(page.text, page.reviewers), counts: /^#{1,6} \[[ xX]\] /m.test(page.text) ? 'section' : 'item' });
     site.docs[page.id] = { file: rel, root, name, title, people: page.reviewers.map((r) => keyOf(r.name)), source: hash(text), writer };
     site.forget = site.forget.filter((id) => id !== page.id);
     made.push({ rel, root, names: page.reviewers.map((r) => r.name), missing });
   }
   store.save();
   return { made, skipped };
-}
-
-/** Its first sentence, as plain words, to show on a reviewer's list: what it's about, before it's opened. */
-export function openingOf(text) {
-  const body = text.replace(/^(-{3,})\r?\n[\s\S]*?\r?\n\1\r?\n/, '').replace(/<!--[\s\S]*?-->/g, '');
-  const line = body.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !/^(#|~|>|:::|\+\+\+|```|---|\||!\[|<|- \[|[-*+] |\d+[.)] |@ )/.test(l));
-  if (!line) return '';
-  const words = line.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[a-z-]+:\[([^\]]*)\]/g, '$1').replace(/\[([^\]]*)\]\{[^}]*\}/g, '$1').replace(/[*_`]+/g, '').replace(/\\(.)/g, '$1');
-  const first = /^.+?[.!?]["”’)]?(?=\s|$)/.exec(words)?.[0] ?? words;
-  return first.length > 160 ? `${first.slice(0, 159).replace(/\s+\S*$/, '')}…` : first;
 }
 
 /** Each reviewer's colour on `text`, as reader draws their chip: `{ alias: 'var(--gm-key-3)' }`, or an author's own. */

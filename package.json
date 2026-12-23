@@ -12,7 +12,7 @@
   "engines": { "node": ">=22.13" },
   "dependencies": {
     "esbuild": "^0.28.2",
-    "reader": "github:jzheaux/reader#893b43c",
+    "reader": "github:jzheaux/reader#b89c8bb",
     "wrangler": "^4.166.0"
   },
   "devDependencies": {

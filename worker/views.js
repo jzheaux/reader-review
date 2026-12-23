@@ -13,6 +13,7 @@
  */
 
 import crypto from 'node:crypto';
+import { aboutTime } from 'reader/review';
 import { dateOf, now, timeOf } from './clock.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -55,20 +56,54 @@ p { margin: 0; }
 .chip { display: inline-block; padding: 0 .45em; border-radius: 3px; background: var(--by); color: var(--paper); font: 600 .8em/1.5 var(--sans); letter-spacing: .02em; vertical-align: .1em; }
 .chip.big { font-size: 1rem; padding: .1em .55em; }
 ul { list-style: none; margin: 2.5rem 0 0; padding: 0; display: grid; gap: .75rem; }
+/* What's still to do, under the greeting: how long, the largest thing here, then how many and by when. */
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.5rem; margin-top: 1.5rem; padding: 1rem 1.25rem; border-radius: 12px; background: var(--wash); }
+.summary .left { display: inline-flex; align-items: center; gap: .6rem; font: 600 1.6rem/1.2 var(--serif); }
+.summary .left svg { width: 1.7rem; height: 1.7rem; flex: none; }
+.summary .left .soft { font-weight: 400; }
+.summary .facts { display: flex; flex-wrap: wrap; gap: .35rem 1.25rem; font-weight: 600; }
+.summary .facts > span { display: inline-flex; align-items: center; gap: .4rem; }
+.summary .facts svg { width: 1.1rem; height: 1.1rem; color: var(--soft); }
+.how { margin-top: 1rem; color: var(--soft); }
+.how summary { cursor: pointer; width: fit-content; text-decoration: underline; text-decoration-color: var(--track); text-underline-offset: .2em; }
+.how p { margin-top: .5rem; max-width: 34rem; }
 /* One document: its row is a ground of its own, no border. */
-.doc { background: var(--well); border-radius: 12px; padding: 1.1rem 1.25rem 1.2rem; display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; align-items: start; }
-.doc > * { grid-column: 1; }
-.doc > .go { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+.doc { background: var(--well); border-radius: 12px; padding: 1.1rem 1.25rem 1.2rem; display: flex; flex-direction: column; gap: .55rem; }
 .doc.closed { background: none; box-shadow: inset 0 0 0 1px var(--track); }
-.opening { font: italic 1rem/1.5 var(--serif); color: var(--soft); max-width: 32rem; }
-.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; margin-top: .5rem; font-size: .875rem; color: var(--soft); }
+.doc.row, .folded .inside { flex-direction: row; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem 1.25rem; }
+.about { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; gap: .5rem; }
+/* Review, and I'm done under it: one width, so they stack as a pair. */
+.todo { display: grid; gap: .5rem; }
+.todo .act { justify-content: center; }
+.todo .mark .act { width: 100%; min-height: 2.5rem; }
+/* How long and how far along, set to be seen; the rest under it, small. */
+.key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.25rem; }
+.takes { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; font-size: 1.05rem; }
+.takes svg { width: 1.2rem; height: 1.2rem; color: var(--by); flex: none; }
+.along { display: inline-flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.along progress { width: 8rem; }
+.when { font-size: .9rem; font-weight: 600; color: var(--warn); }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1rem; font-size: .875rem; color: var(--soft); }
 .meta progress { width: 8rem; }
+.with .chip { margin-left: .15rem; }
 /* What's new: a yellow dot, and words saying what. */
 .news { display: flex; align-items: center; gap: .5rem; font-size: .9rem; font-weight: 600; }
 .dot { flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--new); box-shadow: 0 0 0 1.5px var(--new-ring); }
 .done { font-weight: 600; color: var(--ink); }
+/* Done with: folded to a line, its tick in their colour; opened, all of it again. */
+.doc.folded { padding: 0; background: none; box-shadow: inset 0 0 0 1px var(--track); }
+.folded summary { display: flex; align-items: center; gap: .75rem; padding: .8rem 1.25rem; cursor: pointer; list-style: none; border-radius: 12px; }
+.folded summary::-webkit-details-marker { display: none; }
+.folded summary:hover { background: var(--well); }
+.folded .tick { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--by); color: var(--paper); flex: none; }
+.folded .tick svg { width: 1rem; height: 1rem; }
+.folded .name { flex: 1; font: 600 1.05rem/1.3 var(--serif); color: var(--soft); overflow-wrap: anywhere; }
+.folded .said { font-size: .85rem; font-weight: 500; color: var(--soft); }
+.folded .more svg { width: 1.1rem; height: 1.1rem; color: var(--soft); transition: transform .15s; }
+.folded details[open] .more svg { transform: rotate(180deg); }
+.folded .inside { display: flex; padding: .2rem 1.25rem 1.1rem; }
 /* I'm done, under a document, and what pressing it said. */
-.mark { margin: .6rem 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.mark { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .mark .act { min-height: 2.5rem; }
 .mark .act.undo { background: none; box-shadow: inset 0 0 0 1px var(--track); font-weight: 500; }
 .mark .act.undo:hover { background: var(--wash); }
@@ -98,16 +133,17 @@ progress::-moz-progress-bar { background: var(--by); border-radius: 999px; }
 .who h2 { font-size: 1rem; }
 .acts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .person ul { margin-top: .9rem; }
-.person .doc { grid-template-columns: 1fr; }
 @media (max-width: 30rem) {
   main { padding-top: 2.25rem; }
-  .doc { grid-template-columns: 1fr; }
-  .doc > .go { grid-column: 1; grid-row: auto; order: 1; justify-self: start; margin-top: .6rem; }
+  .summary .left { font-size: 1.35rem; }
+  .folded .said { display: none; }
+  .todo { grid-auto-flow: column; justify-content: start; }
 }
 @media (forced-colors: active) {
   .chip, .act.main { forced-color-adjust: none; background: CanvasText; color: Canvas; }
   .dot { forced-color-adjust: none; background: Highlight; }
   .doc { border: 1px solid CanvasText; }
+  .folded .tick { forced-color-adjust: none; background: CanvasText; color: Canvas; }
 }
 `;
 
@@ -157,6 +193,9 @@ const ICON = {
   link: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   download: svg('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
   done: svg('<path d="m5 12.5 4.5 4.5L19 7.5"/>'),
+  clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  date: svg('<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>'),
+  more: svg('<path d="m6 9 6 6 6-6"/>'),
 };
 
 /** The class a colour reader dealt is drawn in, `var(--gm-key-3)` -> `k3`; an author's own is the slate's here. */
@@ -213,36 +252,61 @@ export async function landing(person, docs, here) {
   const live = docs.filter(isOpen);
   const first = live[0] ?? docs[0];
   const marked = (d) => d.done?.[aliasIn(d.page, person.key)] ?? null;
-  const finished = live.length && live.every((d) => marked(d) || (d.progress.of && d.progress.done === d.progress.of));
+  const complete = (d) => marked(d) || (d.progress.of && d.progress.done === d.progress.of);
+  const finished = live.length && live.every(complete);
+  // What's still to do: how long it takes, said when every one of them says (`time:`), and by when.
+  const open = live.filter((d) => d.state === 'open');
+  const todo = open.filter((d) => !marked(d));
+  const left = todo.length && todo.every((d) => d.page.time > 0) ? todo.reduce((n, d) => n + d.page.time, 0) : null;
+  const untilOf = (d) => d.openUntil ?? d.liveUntil ?? null;
+  const dues = new Set(todo.map(untilOf));
+  const due = todo.length && dues.size === 1 && untilOf(todo[0]) ? todo[0] : null;
   const items = sorted(docs).map((d) => {
     const alias = aliasIn(d.page, person.key);
-    const open = isOpen(d);
-    const others = d.page.reviewers.filter((r) => r.alias !== alias).map((r) => r.name);
+    const shown = isOpen(d);
+    const others = d.page.reviewers.filter((r) => r.alias !== alias);
     const from = d.page.writer || 'The writer';
-    const unread = open ? d.unread : 0;
+    const unread = shown ? d.unread : 0;
     const verb = d.state === 'open' ? 'Review' : 'Read';
     const news = unread ? `<p class="news"><span class="dot" aria-hidden="true"></span>${esc(from)} left you ${plural(unread, 'note')} to read</p>` : '';
-    // I'm done, while it's open; pressed, it says so, and can be taken back.
     const at = marked(d);
     const action = esc(`${here}/${d.page.name}/done`);
-    const mark = d.state !== 'open' ? (at ? `<p class="mark said">${ICON.done}You said you’re done</p>` : '')
-      : at ? `<form class="mark" method="post" action="${action}"><span class="said">${ICON.done}You said you’re done, ${esc(timeOf(at))}</span><input type="hidden" name="done" value="0"><button type="submit" class="act undo" aria-label="Not done with ${esc(d.page.title)} yet">Not done yet</button></form>`
+    // I'm done, while it's open; pressed, the document folds to a line, and opens to take it back.
+    const mark = d.state !== 'open' ? ''
+      : at ? `<form class="mark" method="post" action="${action}"><input type="hidden" name="done" value="0"><button type="submit" class="act undo" aria-label="Not done with ${esc(d.page.title)} yet">Not done yet</button></form>`
         : `<form class="mark" method="post" action="${action}"><input type="hidden" name="done" value="1"><button type="submit" class="act" aria-label="I’m done with ${esc(d.page.title)}">${ICON.done}<span>I’m done</span></button></form>`;
-    const go = open ? `<a class="act main go" href="${esc(`${here}/${d.page.name}`)}" aria-label="${verb} ${esc(d.page.title)}${unread ? `, ${plural(unread, 'new note')}` : ''}">${d.state === 'open' ? ICON.review : ICON.read}<span>${verb}</span>${unread ? '<span class="dot" aria-hidden="true"></span>' : ''}</a>` : '';
-    return `<li class="doc ${tone(d.page.colours?.[alias])}${open ? '' : ' closed'}" id="${esc(d.page.name)}">
-<h2>${esc(d.page.title)}</h2>
-${go}
-${d.page.opening ? `<p class="opening">${esc(d.page.opening)}</p>` : ''}
-${news}
-<div class="meta">${open ? `${bar(d.progress, `${d.page.title}: how far along`)}<span>${along(d, alias)}</span>` : ''}<span>${esc(when(d))}</span>${others.length ? `<span>Shared with ${esc(names(others))}</span>` : ''}</div>
-${mark}
+    const go = shown ? `<a class="act main go" href="${esc(`${here}/${d.page.name}`)}" aria-label="${verb} ${esc(d.page.title)}${unread ? `, ${plural(unread, 'new note')}` : ''}">${d.state === 'open' ? ICON.review : ICON.read}<span>${verb}</span>${unread ? '<span class="dot" aria-hidden="true"></span>' : ''}</a>` : '';
+    // What matters, how long and how far along; then when, if not the list's own deadline.
+    const takes = d.page.time > 0 ? `<span class="takes">${ICON.clock}${esc(aboutTime(d.page.time))}</span>` : '';
+    const progress = shown && d.progress.of ? `<span class="along">${bar(d.progress, `${d.page.title}: how far along`)}${along(d, alias)}</span>` : '';
+    const by = due && d.state === 'open' && untilOf(d) === untilOf(due) ? '' : `<span class="when">${esc(when(d))}</span>`;
+    const key = takes || progress || by ? `<div class="key">${takes}${progress}${by}</div>` : '';
+    // The rest, in small type: what they've written, and who else has it, in their chips.
+    const written = shown && !d.progress.of ? `<span>${along(d, alias)}</span>` : '';
+    const shared = others.length ? `<span class="with">With ${others.map((r) => `<span class="chip ${tone(d.page.colours?.[r.alias])}">${esc(r.name)}</span>`).join(' ')}</span>` : '';
+    const aside = written || shared ? `<div class="meta">${written}${shared}</div>` : '';
+    // What it is and where it stands on the left; what to do with it on the right.
+    const acts = go || mark ? `<div class="todo">${go}${mark}</div>` : '';
+    const about = `${news}\n${key}\n${aside}`;
+    if (at) {
+      return `<li class="doc folded ${tone(d.page.colours?.[alias])}" id="${esc(d.page.name)}"><details>
+<summary><span class="tick">${ICON.done}</span><span class="name">${esc(d.page.title)}</span><span class="said">Done, ${esc(timeOf(at))}</span><span class="more" aria-hidden="true">${ICON.more}</span></summary>
+<div class="inside"><div class="about">${about}</div>${acts}</div>
+</details></li>`;
+    }
+    return `<li class="doc row ${tone(d.page.colours?.[alias])}${shown ? '' : ' closed'}" id="${esc(d.page.name)}">
+<div class="about"><h2>${esc(d.page.title)}</h2>
+${about}</div>${acts}
 </li>`;
   });
-  const signed = first ? `<p class="signed soft small">What you write is signed <span class="chip ${tone(first.page.colours?.[aliasIn(first.page, person.key)])}">${esc(person.name)}</span> and reaches ${esc(writer)} as you go. When you’ve finished one, press <b>I’m done</b> under it, so ${esc(writer)} knows.</p>` : '';
+  const how = first ? `<details class="how small"><summary>How this works</summary><p>What you write is signed <span class="chip ${tone(first.page.colours?.[aliasIn(first.page, person.key)])}">${esc(person.name)}</span> and reaches ${esc(writer)} as you go. When you’ve finished one, press <b>I’m done</b> under it, so ${esc(writer)} knows; it folds away, and opens again if you need it.</p></details>` : '';
   const lede = !live.length ? 'These are closed now. Thank you for your thoughts.' : finished ? `You’re all done. Thank you, ${person.name}.` : `${writer} would like your thoughts on ${live.length === 1 ? 'this' : 'these'}.`;
+  const count = open.length > 1 ? `<span>${open.length - todo.length} of ${open.length} done</span>` : '';
+  const summary = todo.length && !finished && (left || due || count) ? `<div class="summary">${left ? `<span class="left">${ICON.clock}<span>${esc(aboutTime(left))}<span class="soft"> to go</span></span></span>` : ''}<span class="facts">${count}${due ? `<span>${ICON.date}${esc(when(due))}</span>` : ''}</span></div>` : '';
   return page(`For ${person.name}`, `<h1>Hi, ${esc(person.name)}</h1>
 <p class="lede">${esc(lede)}</p>
-${live.length ? signed : ''}
+${summary}
+${live.length ? how : ''}
 <ul>${items.join('\n')}</ul>
 <p class="foot soft small">This link is yours alone, so please don’t pass it on.</p>`, '', { forms: true });
 }

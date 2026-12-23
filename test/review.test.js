@@ -31,7 +31,7 @@ const doc = (reviewers, { title = 'A story', open: until = '2999-01-24', live = 
 title: ${title}
 type: workbook
 reviewer #: Josh
-${reviewers.map((r) => `reviewer ${r[0].toLowerCase()}: ${r}\n`).join('')}mode: commenting
+${reviewers.map((r) => `reviewer ${r[0].toLowerCase()}: ${r}\n`).join('')}mode: commenting, filling
 ${until ? `open-until: ${until}\n` : ''}live-until: ${live}
 ---
 
@@ -139,7 +139,8 @@ test('each person has one link, to all that\'s theirs; nothing else is there', a
   assert.match(list.headers.get('content-security-policy'), /default-src 'none'/);
   const html = await list.text();
   assert.match(html, /For Ana/);
-  assert.match(html, /Hi, Ana[^]*A story[^]*until Jan 24[^]*Another/);
+  assert.match(html, /Hi, Ana[^]*<div class="summary">[^]*0 of 2 done[^]*until Jan 24[^]*<h2>A story<\/h2>[^]*<h2>Another<\/h2>/);
+  assert.doesNotMatch(html, /class="when"/, 'the deadline they share is said once, above them');
   assert.ok(!html.includes(w.store.site.people.ben.secret) && !html.includes(w.store.site.admin));
   const page = await site.get(`${ana}/story`);
   assert.equal(page.status, 200);
@@ -212,7 +213,7 @@ test('a document for several is on each one\'s page, the same one, signed by who
   const site = cloud();
   await site.deploy(w.store);
   const [k, r] = ['ana', 'ben'].map((n) => `${linkOf(w.store, n)}/notes`);
-  assert.match(await site.text(linkOf(w.store, 'ana')), /Shared with Ben/);
+  assert.match(await site.text(linkOf(w.store, 'ana')), /With <span class="chip k\d">Ben<\/span>/);
   assert.deepEqual(copyOf(await site.text(r)).reviewers, [{ alias: 'b', name: 'Ben' }]);
   assert.equal((await write(site, k, 'Hello.', 'Which hello?')).status, 200);
   assert.equal((await write(site, r, 'Hello.', 'As Ana.', { alias: 'a' })).status, 422);
@@ -238,8 +239,10 @@ test('a reviewer says on their list when they\'re done with a document, or not a
 
   const res = await form(`${ana}/notes/done`, 'done=1');
   assert.deepEqual([res.status, res.headers.get('location')], [303, `${new URL(ana).pathname}#notes`]);
-  assert.match(await site.text(ana), /id="notes"[^]*You said you’re done, [^<]*<\/span><input type="hidden" name="done" value="0">/);
-  assert.doesNotMatch(await site.text(ben), /You said you’re done/, 'a shared one is each one\'s own to finish');
+  const folded = await site.text(ana);
+  assert.match(folded, /<li class="doc folded k\d" id="notes"><details>\n<summary>[^]*<span class="said">Done, [^<]+<\/span>[^]*<\/summary>[^]*name="done" value="0">[^]*<\/details><\/li>/, 'it folds to a line, and opens to take it back');
+  assert.match(folded, /1 of 2 done/);
+  assert.doesNotMatch(await site.text(ben), /doc folded/, 'a shared one is each one\'s own to finish');
   const mine = await site.text(admin);
   assert.match(mine, /Ana<\/span> <span class="soft small">Done with 1 of 2[^]*New since you last looked[^]*Done, [^]*Ben<\/span> <span class="soft small">Done with 0 of 1/);
   assert.doesNotMatch(mine.slice(mine.indexOf('Ben</span>')), /Done, /);
@@ -259,8 +262,32 @@ test('a reviewer says on their list when they\'re done with a document, or not a
   // Once it's shut, there's nothing more to say, and it still says what was.
   t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2999-06-02T00:00:30Z') });
   assert.equal((await form(`${ben}/notes/done`, 'done=1')).status, 403);
-  assert.match(await site.text(ana), /<p class="mark said">[^]*You said you’re done<\/p>/);
+  assert.match(await site.text(ana), /id="notes"><details>\n<summary>[^]*Done, /);
   assert.doesNotMatch(await site.text(ana), /\/notes\/done/);
+});
+
+test('a document\'s time: shows on the list, and what\'s still to do is added up when each one says', async () => {
+  const timed = (time, title) => doc(['Ana'], { title }).replace('mode:', `time: ${time}\nmode:`);
+  const w = writers({ 'one.ana.md': timed('45m', 'One'), 'two.ana.md': timed('1.25h', 'Two') });
+  await w.ready();
+  const site = cloud();
+  await site.deploy(w.store);
+  const ana = linkOf(w.store, 'ana');
+  const list = await site.text(ana);
+  const takes = (html, title) => new RegExp(`<h2>${title}</h2>(?:(?!</li>)[^])*?<div class="key"><span class="takes"><svg[^]*?</svg>([^<]*)</span>`).exec(html)?.[1] ?? null;
+  assert.deepEqual([takes(list, 'One'), takes(list, 'Two')], ['About 45 minutes', 'About 1 hour 15 minutes']);
+  assert.match(list, /<span class="left"><svg[^]*?<\/svg><span>About 2 hours<span class="soft"> to go<\/span>/);
+  await site.fetch(`${ana}/one/done`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'done=1', redirect: 'manual' });
+  assert.match(await site.text(ana), /About 1 hour 15 minutes<span class="soft"> to go/, 'what\'s done isn\'t still to do');
+
+  w.put('three.ana.md', doc(['Ana'], { title: 'Three' }));
+  w.edit('one.ana.md', 'time: 45m', 'time: soon');
+  await w.ready();
+  await site.deploy(w.store);
+  const again = await site.text(ana);
+  assert.equal(takes(again, 'Three'), null, 'one that doesn\'t say shows none');
+  assert.doesNotMatch(again, /id="one"><details>[^]*?class="takes"[^]*?<\/details>/, 'nor one that can\'t be read');
+  assert.doesNotMatch(again, /to go/, 'nor is it added up while one doesn\'t say');
 });
 
 test('open-until shuts it, live-until takes it down, by the writer\'s clock; the writer can still download it', async (t) => {
